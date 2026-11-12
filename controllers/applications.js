@@ -268,18 +268,30 @@ const rejectApplication = asyncHandler(async (req, res) => {
 // @desc    Step 4 - generate/download the current approved-users PDF list
 //          for a given upgradeType group
 // @route   GET /api/admin/approved-list?upgradeType=SMEDAN_CAC
+// const getApprovedListPdf = asyncHandler(async (req, res) => {
+//   const { upgradeType } = req.query;
+//   if (!["SMEDAN_CAC", "BUSINESS_COOPERATIVE"].includes(upgradeType)) {
+//     res.status(400);
+//     throw new Error("upgradeType must be SMEDAN_CAC or BUSINESS_COOPERATIVE");
+//   }
+
+//   const users = await User.find({ upgradeType, isOnApprovedList: true }).sort({
+//     approvedAt: 1,
+//   });
+
+//   streamApprovedListPdf(res, { upgradeType, users });
+// });
+
 const getApprovedListPdf = asyncHandler(async (req, res) => {
-  const { upgradeType } = req.query;
-  if (!["SMEDAN_CAC", "BUSINESS_COOPERATIVE"].includes(upgradeType)) {
-    res.status(400);
-    throw new Error("upgradeType must be SMEDAN_CAC or BUSINESS_COOPERATIVE");
-  }
+  const users = await User.find({
+    merchantVerificationCode: { $exists: true, $nin: [null, ""] },
+  })
+    .sort({
+      approvedAt: 1,
+    })
+    .populate("corporateBiz");
 
-  const users = await User.find({ upgradeType, isOnApprovedList: true }).sort({
-    approvedAt: 1,
-  });
-
-  streamApprovedListPdf(res, { upgradeType, users });
+  streamApprovedListPdf(res, { users });
 });
 
 // @desc    Plain JSON status of both approved lists and threshold progress

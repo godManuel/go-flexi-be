@@ -4,6 +4,7 @@ const ErrorResponse = require("../utils/errorResponse");
 const { sendEmail } = require("../utils/sendEmail");
 const CorporateBiz = require("../models/CorporateBiz.js");
 const User = require("../models/User.js");
+const PDFDocument = require("pdfkit");
 
 // POST /api/corporate-biz/add
 exports.addCooperative = asyncHandler(async (req, res, next) => {
@@ -24,6 +25,139 @@ exports.addCooperative = asyncHandler(async (req, res, next) => {
 
 exports.getCorporateBusinesses = asyncHandler(async (req, res, next) => {
   res.status(200).json(res.advancedResults);
+});
+
+exports.updateCooperativeName = asyncHandler(async (req, res, next) => {
+  const { id } = req.params;
+  const businessName =
+    typeof req.body.businessName === "string" ? req.body.businessName.trim() : "";
+
+  if (!businessName) {
+    return next(new ErrorResponse("A cooperative name is required", 400));
+  }
+
+  const cooperative = await CorporateBiz.findOne({
+    _id: id,
+    user: req.user.id,
+  });
+
+  if (!cooperative) {
+    return next(new ErrorResponse("Cooperative not found", 404));
+  }
+
+  if (
+    typeof cooperative.businessName === "string" &&
+    cooperative.businessName.trim()
+  ) {
+    return next(
+      new ErrorResponse("Cooperative name has already been set", 400),
+    );
+  }
+
+  cooperative.businessName = businessName;
+  await cooperative.save();
+
+  return res.status(200).json({
+    success: true,
+    message: "Cooperative name updated successfully",
+    data: cooperative,
+  });
+});
+
+exports.notifyMissingCooperativeNames = asyncHandler(async (req, res, next) => {
+  const format = String(req.query.format || "csv").toLowerCase();
+  if (!["csv", "pdf"].includes(format)) {
+    return next(new ErrorResponse("Format must be csv or pdf", 400));
+  }
+
+  const cooperatives = await CorporateBiz.find({
+    $or: [
+      { businessName: { $exists: false } },
+      { businessName: null },
+      { businessName: /^\s*$/ },
+    ],
+  })
+    .populate({ path: "user", select: "fullName email" })
+    .lean();
+
+  const reportRows = [];
+  for (const cooperative of cooperatives) {
+    const user = cooperative.user;
+    let notificationStatus = "skipped: no associated user email";
+
+    if (user && user.email) {
+      try {
+        await sendEmail({
+          to: user.email,
+          subject: "Please update your cooperative name",
+          template: "notification",
+          context: {
+            name: user.fullName || "there",
+            message:
+              "Your cooperative profile is missing a name. Please sign in and add your cooperative name to keep your profile up to date.",
+          },
+        });
+        notificationStatus = "sent";
+      } catch (error) {
+        notificationStatus = "failed";
+        console.error("Failed to notify cooperative owner:", {
+          cooperativeId: cooperative._id.toString(),
+          email: user.email,
+          error: error.message,
+        });
+      }
+    }
+
+    reportRows.push({
+      cooperativeId: cooperative._id.toString(),
+      userName: user?.fullName || "",
+      userEmail: user?.email || "",
+      notificationStatus,
+    });
+  }
+
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const filename = `cooperatives-missing-business-name-${timestamp}.${format}`;
+  res.attachment(filename);
+
+  if (format === "csv") {
+    const escapeCsv = (value) => {
+      const text = String(value ?? "");
+      const safeText = /^[=+\-@]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      ["Cooperative ID", "User name", "User email", "Notification status"],
+      ...reportRows.map((row) => [
+        row.cooperativeId,
+        row.userName,
+        row.userEmail,
+        row.notificationStatus,
+      ]),
+    ];
+
+    return res
+      .type("text/csv")
+      .send(rows.map((row) => row.map(escapeCsv).join(",")).join("\r\n"));
+  }
+
+  const document = new PDFDocument({ margin: 40 });
+  document.pipe(res);
+  document.fontSize(16).text("Cooperatives Missing a Business Name");
+  document.moveDown();
+  document.fontSize(10).text(`Total cooperatives: ${reportRows.length}`);
+  document.moveDown();
+
+  reportRows.forEach((row, index) => {
+    document
+      .fontSize(9)
+      .text(
+        `${index + 1}. Cooperative: ${row.cooperativeId} | User: ${row.userName || "N/A"} | Email: ${row.userEmail || "N/A"} | Notification: ${row.notificationStatus}`,
+      );
+    document.moveDown(0.5);
+  });
+
+  document.end();
 });
 
 exports.updateCorporateBusiness = asyncHandler(async (req, res, next) => {

@@ -4,6 +4,8 @@ const {
   addCooperative,
   getCorporateBusinesses,
   updateCorporateBusiness,
+  updateCooperativeName,
+  notifyMissingCooperativeNames,
 } = require("../controllers/corporate-business");
 const { protect, authorize } = require("../middlewares/auth");
 const advancedResults = require("../middlewares/advancedResults");
@@ -20,5 +22,7 @@ router.get(
 );
 
 router.put("/:id", protect, updateCorporateBusiness);
+router.patch("/:id/name", protect, authorize("user"), updateCooperativeName);
+router.post("/missing-business-name-report", notifyMissingCooperativeNames);
 
 module.exports = router;
