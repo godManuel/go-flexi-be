@@ -19,7 +19,9 @@ const {
 const { bankCodes } = require("../config/bankCodes.js");
 
 exports.getUser = asyncHandler(async (req, res, next) => {
-  const user = await User.findById(req.user.id).select("-password");
+  const user = await User.findById(req.user.id)
+    .select("-password")
+    .populate("corporateBiz");
   if (!user) {
     return next(new ErrorResponse("User not found", 404));
   }
