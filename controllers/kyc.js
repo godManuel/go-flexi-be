@@ -338,7 +338,6 @@ exports.verifyCorporateBusiness = asyncHandler(async (req, res, next) => {
     isKYC: "pending",
     cooperatives: user.cooperatives, // carries forward the pushed history, if any
   };
-  z``;
   if (requiresDeduction) {
     updatePayload.$inc = { accountBalance: -UPGRADE_FEE };
   }
