@@ -309,11 +309,6 @@ exports.verifyCorporateBusiness = asyncHandler(async (req, res, next) => {
     secretaryDetails,
   } = req.body;
 
-  // Validate business name
-  if (!businessName || !businessName.trim()) {
-    return next(new ErrorResponse("Business name is required", 400));
-  }
-
   // If resubmitting after a decline, keep the old record for history
   // instead of letting it become orphaned.
   if (user.corporateBiz && user.corporateBiz.status === "declined") {
@@ -343,7 +338,7 @@ exports.verifyCorporateBusiness = asyncHandler(async (req, res, next) => {
     isKYC: "pending",
     cooperatives: user.cooperatives, // carries forward the pushed history, if any
   };
-
+  z``;
   if (requiresDeduction) {
     updatePayload.$inc = { accountBalance: -UPGRADE_FEE };
   }

@@ -9,7 +9,7 @@ const personnelSchema = new mongoose.Schema({
 
 const corporateBiz = new mongoose.Schema(
   {
-    businessName: { type: String, required: true },
+    businessName: String,
     accountNumber: String,
     accountName: String,
     bankName: String,
