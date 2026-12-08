@@ -35,6 +35,7 @@ const corporateBiz = new mongoose.Schema(
         "cooperative-owner",
         "cooperative-member",
         "solo-cooperative",
+        "CAC",
       ],
     },
     corporativeName: String,
@@ -47,6 +48,17 @@ const corporateBiz = new mongoose.Schema(
     treasurerDetails: personnelSchema,
   },
   { timestamps: true },
+);
+
+corporateBiz.index(
+  { user: 1, purpose: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      purpose: "upgrade",
+      user: { $exists: true },
+    },
+  },
 );
 
 const CorporateBiz = mongoose.model("CorporateBiz", corporateBiz);

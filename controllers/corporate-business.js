@@ -27,41 +27,95 @@ exports.getCorporateBusinesses = asyncHandler(async (req, res, next) => {
   res.status(200).json(res.advancedResults);
 });
 
-exports.updateCooperativeName = asyncHandler(async (req, res, next) => {
-  const { id } = req.params;
+exports.updateBusinessName = asyncHandler(async (req, res, next) => {
+  const { id } = req.user;
+
   const businessName =
-    typeof req.body.businessName === "string" ? req.body.businessName.trim() : "";
+    typeof req.body.businessName === "string"
+      ? req.body.businessName.trim()
+      : "";
 
   if (!businessName) {
-    return next(new ErrorResponse("A cooperative name is required", 400));
+    return next(new ErrorResponse("A business name is required", 400));
   }
 
-  const cooperative = await CorporateBiz.findOne({
-    _id: id,
-    user: req.user.id,
-  });
+  const user = await User.findById(id);
 
-  if (!cooperative) {
-    return next(new ErrorResponse("Cooperative not found", 404));
+  if (!user) {
+    return next(new ErrorResponse("User not found", 404));
   }
 
-  if (
-    typeof cooperative.businessName === "string" &&
-    cooperative.businessName.trim()
-  ) {
+  if (user.tier !== "merchant") {
     return next(
-      new ErrorResponse("Cooperative name has already been set", 400),
+      new ErrorResponse(
+        "Only merchant accounts can update business names",
+        403,
+      ),
     );
   }
 
-  cooperative.businessName = businessName;
-  await cooperative.save();
+  // Find the user's existing CorporateBiz document.
+  let corporateBiz = user.corporateBiz
+    ? await CorporateBiz.findById(user.corporateBiz)
+    : null;
 
-  return res.status(200).json({
-    success: true,
-    message: "Cooperative name updated successfully",
-    data: cooperative,
-  });
+  if (!corporateBiz) {
+    corporateBiz = await CorporateBiz.findOne({
+      user: user._id,
+      purpose: "upgrade",
+    });
+  }
+
+  // CASE 1: Existing CorporateBiz document.
+  if (corporateBiz) {
+    if (corporateBiz.businessName?.trim()) {
+      return next(new ErrorResponse("Business name has already been set", 400));
+    }
+
+    corporateBiz.businessName = businessName;
+
+    await corporateBiz.save();
+
+    // Repair the user reference if it was missing.
+    if (!user.corporateBiz) {
+      user.corporateBiz = corporateBiz._id;
+      await user.save();
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Business name updated successfully",
+      data: corporateBiz,
+    });
+  }
+
+  // CASE 2: CAC-verified merchant without CorporateBiz.
+  if (user.cacVerified) {
+    corporateBiz = await CorporateBiz.create({
+      user: user._id,
+      businessName,
+      cooperativeType: "CAC",
+      purpose: "upgrade",
+    });
+
+    user.corporateBiz = corporateBiz._id;
+    await user.save();
+
+    return res.status(201).json({
+      success: true,
+      message:
+        "Business name saved and corporate business profile created successfully",
+      data: corporateBiz,
+    });
+  }
+
+  // CASE 3: No CorporateBiz and no CAC verification.
+  return next(
+    new ErrorResponse(
+      "No eligible corporate business profile was found for this account",
+      400,
+    ),
+  );
 });
 
 exports.notifyMissingCooperativeNames = asyncHandler(async (req, res, next) => {
